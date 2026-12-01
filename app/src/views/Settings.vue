@@ -41,14 +41,14 @@
         >
             <h1>Download</h1>
             <p>
-                Folkwiki - search by recording is a "Web App", which means it installs onto your
+                Spillefolk - search by recording is a "Web App", which means it installs onto your
                 Home Screen just like any other app.
             </p>
             <p
                 v-if="isPWA"
                 align="center"
             >
-                Folkwiki - search by recording is installed <v-icon class="pb-1 Installed">
+                Spillefolk - search by recording is installed <v-icon class="pb-1 Installed">
                     {{ icons.checkCircle }}
                 </v-icon>
             </p>
@@ -79,7 +79,7 @@
                     <li>
                         Tap <v-icon class="pb-1">
                             {{ icons.installMobile }}
-                        </v-icon> "Install Folkwiki - search by recording?"
+                        </v-icon> "Install Spillefolk - search by recording?"
                     </li>
                 </ul>
             </p>
@@ -94,7 +94,7 @@
                 </ul>
             </p>
             <p v-else>
-                To install Folkwiki - search by recording, navigate to the settings of your browser
+                To install Spillefolk - search by recording, navigate to the settings of your browser
                 and select "Add to Home Screen" or "Install App".
             </p>
         </v-card>

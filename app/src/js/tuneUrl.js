@@ -3,6 +3,6 @@ export function tuneUrl(settingId) {
         return null;
     }
 
-    return 'http://www.folkwiki.se/Musik/' +
+    return 'https://www.spillefolk.dk/nodesamling/visnode.php?key=' +
         encodeURIComponent(String(settingId));
 }

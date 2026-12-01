@@ -10,22 +10,19 @@
             <v-icon class="WarningIcon px-3">
                 {{ icons.alertCircle }}
             </v-icon>
-            <span>The original project is at <a href="https://jensisjensis.github.io/folkwiki-rec/">https://jensisjensis.github.io/folkwiki-rec/</a></span> 
+            <span>The original project is at <a href="https://jensisjensis.github.io/spillefolk-rec/">https://jensisjensis.github.io/spillefolk-rec/</a></span> 
         </v-card>
         <v-card class="pa-5 my-2">
             <h1>About</h1>
             <p>
-                <em>Folkwiki - search by recording</em> is a fork of <a href="https://github.com/jensisjensis/Abctransposer---search-by-recording" target="_blank">Abctransposer - Search by recording</a> which searches the website <a href="https://www.abctransposer.de" target="_blank">abctransposer.de</a> database, which contains tunes in the abc format.
+                <em>Spillefolk - search by recording</em> is a fork of <a href="https://jensisjensis.github.io/folkwiki-rec/" target="_blank">Folkwiki - Search by recording</a> which searches the website <a href="http://www.folkwiki.se" target="_blank">folkwiki.se</a> database, which contains tunes in the abc format.
             </p>
             <p>
-                My version has been adapted for the use with the Swedish site for traditional music from Scandinavia <a href="http://www.folkwiki.se/Musik/Musik">folkwiki.se</a>. 
-                In preparation I have downloaded the website's database as sqlite3 and extracted all the abcs contained and assigened the number leading to the respective page on folkwiki.
-                 After converting the melodies contained in the abc to the so-called contour format the tunes become reckognizable when recording audio.
-                 The project I developed this from is on my website <a href="https://www.abctransposer.de">abctransposer.de</a>. 
-                You find the source code of that fork at <a href="https://github.com/jensisjensis/Abctransposer---search-by-recording">https://github.com/jensisjensis/Abctransposer---search-by-recording</a>
+                My version has been adapted for the use with the Danish site for traditional music from Scandinavia <a href="https://www.spillefolk.dk/nodesamling/listnode.php">spillefolk.dk</a>. 
+            
             </p>
             <p>
-                For the abctransposer website I used the original code from <a href="https://github.com/davidfm/eso-que-ye/tree/main">Eso Qué Ye</a> which was based on is <a href="https://folkfriend.app" target="_blank">FolkFriend</a>,
+                For the folkwiki website I used the original code from <a href="https://github.com/davidfm/eso-que-ye/tree/main">Eso Qué Ye</a> which was based on is <a href="https://folkfriend.app" target="_blank">FolkFriend</a>,
                 originally developed by <a href="https://github.com/TomWyllie" target="_blank">Tom Wyllie</a>,
                 who deserves all the credit for the recognition engine, the architecture,
                 and the original application. If you play Irish or other folk music traditions,
@@ -33,11 +30,11 @@
             </p>
             <p>
                 This project is licensed under <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank">GPL-3.0</a>.
-                The source code is available on <a href="https://github.com/jensisjensis/folkwiki-rec" target="_blank">GitHub</a>.
+                The source code is available on <a href="https://github.com/jensisjensis/spillefolk-rec" target="_blank">GitHub</a>.
             </p>
         </v-card>
         <p class="AppInfo">
-             Based on FolkFriend v1.3.0 and Eso Qué Ye and Abctransposer - search by recording. <br>© {{ year }} Tom Wyllie (original) · Fork by David Fernández and then forked by Jens Wollschläger
+             Based on FolkFriend v1.3.0 and Eso Qué Ye and folkwiki-rec, i.e. Folkwiki - search by recording. <br>© {{ year }} Tom Wyllie (original) · Fork by David Fernández and then forked by Jens Wollschläger
         </p>
     </v-container>
 </template>

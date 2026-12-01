@@ -379,17 +379,22 @@ function extractMusicBody(block) {
  * are not modified.
  */
 function expandABCRepeats(music, title = "Tune") {
+  // ABC kann ein Ende und den Beginn der nächsten Wiederholung
+  // kompakt als :|: schreiben. Für die Verarbeitung machen wir daraus
+  // zwei getrennte, benachbarte Barline-Marker.
+  let expanded = music.replace(/:\|:/g, ":||:");
+
   const barPattern =
     /::|:\|[ \t]*[12]?|\|:[ \t]*[12]?|\|[ \t]*[12]?|\[\||\|\]|\|\|/g;
 
-  let expanded = music;
-  const maxPasses = 100;
+  const maxPasses = 200;
 
   for (let pass = 0; pass < maxPasses; pass++) {
     const markers = [];
     let match;
 
     barPattern.lastIndex = 0;
+
     while ((match = barPattern.exec(expanded)) !== null) {
       markers.push({
         text: match[0],
@@ -398,96 +403,150 @@ function expandABCRepeats(music, title = "Tune") {
       });
     }
 
-    const openIndex = markers.findIndex(marker =>
-      /^\|:[ \t]*[12]?$/.test(marker.text)
-    );
+    const isOpen = marker =>
+      /^\|:[ \t]*[12]?$/.test(marker.text);
 
-    if (openIndex < 0) return expanded;
+    const isClose = marker =>
+      /^:\|[ \t]*[12]?$/.test(marker.text);
 
+    const firstCloseIndex = markers.findIndex(isClose);
+
+    let openIndex = -1;
     let closeIndex = -1;
-    for (let i = openIndex + 1; i < markers.length; i++) {
-      if (/^:\|(?:[ \t]*[12])?$/.test(markers[i].text)) {
-        closeIndex = i;
-        break;
+
+    if (firstCloseIndex >= 0) {
+      // Nimm den letzten Start vor dem ersten Ende. Dadurch wird bei
+      // verschachtelten Zeichen zuerst der innerste Abschnitt verarbeitet.
+      for (let i = firstCloseIndex - 1; i >= 0; i--) {
+        if (isOpen(markers[i])) {
+          openIndex = i;
+          closeIndex = firstCloseIndex;
+          break;
+        }
       }
-    }
 
-    // An unmatched repeat start repeats through the end of the tune.
-    const open = markers[openIndex];
+      // Ein einzelnes :| ohne vorherigen |: ist kein auswertbares
+      // Wiederholungspaar. Als normale Taktgrenze behandeln.
+      if (openIndex < 0) {
+        const close = markers[firstCloseIndex];
+        expanded =
+          expanded.slice(0, close.start) +
+          "|" +
+          expanded.slice(close.end);
+        continue;
+      }
+    } else {
+      // Nicht geschlossene Wiederholung: vom letzten |: bis zum Ende
+      // wiederholen. Den letzten Start wählen, damit innere Abschnitte
+      // zuerst abgearbeitet werden.
+      for (let i = markers.length - 1; i >= 0; i--) {
+        if (isOpen(markers[i])) {
+          openIndex = i;
+          break;
+        }
+      }
 
-    if (closeIndex < 0) {
+      if (openIndex < 0) {
+        return expanded;
+      }
+
+      const open = markers[openIndex];
       const section = expanded.slice(open.end);
+
+      if (!section) {
+        throw new Error(
+          `${title}: repeat start has no music before the end of the tune.`
+        );
+      }
+
+      const replacement = `${section}|${section}`;
+
       expanded =
         expanded.slice(0, open.start) +
-        section + "|" + section;
+        replacement;
+
       continue;
     }
 
+    const open = markers[openIndex];
     const close = markers[closeIndex];
 
-    // Look for the standard first-ending marker and a :|2 second-ending
-    // marker inside the repeat.
-    let firstEndingIndex = -1;
-    let secondEndingCloseIndex = -1;
-
-    for (let i = openIndex + 1; i < closeIndex; i++) {
-      if (/^\|[ \t]*1$/.test(markers[i].text)) {
-        firstEndingIndex = i;
-        break;
-      }
-    }
+    // ABC-Form: |: gemeinsamer Teil |1 erster Schluss :|2 zweiter Schluss
+    const firstEndingIndex = markers.findIndex(
+      (marker, index) =>
+        index > openIndex &&
+        index < closeIndex &&
+        /^\|[ \t]*1$/.test(marker.text)
+    );
 
     if (firstEndingIndex >= 0) {
+      let secondEndingCloseIndex = -1;
+
       for (let i = firstEndingIndex + 1; i <= closeIndex; i++) {
         if (/^:\|[ \t]*2$/.test(markers[i].text)) {
           secondEndingCloseIndex = i;
           break;
         }
       }
+
+      if (secondEndingCloseIndex >= 0) {
+        const firstEndingMarker = markers[firstEndingIndex];
+        const secondEndingMarker = markers[secondEndingCloseIndex];
+
+        const common = expanded.slice(
+          open.end,
+          firstEndingMarker.start
+        );
+
+        const firstEnding = expanded.slice(
+          firstEndingMarker.end,
+          secondEndingMarker.start
+        );
+
+        const nextMarker = markers[secondEndingCloseIndex + 1];
+
+        const secondEnding = expanded.slice(
+          secondEndingMarker.end,
+          nextMarker ? nextMarker.start : expanded.length
+        );
+
+        const suffix = nextMarker
+          ? expanded.slice(nextMarker.start)
+          : "";
+
+        const replacement =
+          `${common}|${firstEnding}|${common}|${secondEnding}`;
+
+        expanded =
+          expanded.slice(0, open.start) +
+          replacement +
+          suffix;
+
+        continue;
+      }
     }
 
-    if (firstEndingIndex >= 0 && secondEndingCloseIndex >= 0) {
-      const firstEndingMarker = markers[firstEndingIndex];
-      const secondEndingMarker = markers[secondEndingCloseIndex];
-
-      const common = expanded.slice(open.end, firstEndingMarker.start);
-      const firstEnding = expanded.slice(
-        firstEndingMarker.end,
-        secondEndingMarker.start
-      );
-
-      const nextMarker = markers[secondEndingCloseIndex + 1];
-      const secondEnding = expanded.slice(
-        secondEndingMarker.end,
-        nextMarker ? nextMarker.start : expanded.length
-      );
-
-      const suffix = nextMarker
-        ? expanded.slice(nextMarker.start)
-        : "";
-
-      expanded =
-        expanded.slice(0, open.start) +
-        common + "|" +
-        firstEnding + "|" +
-        common + "|" +
-        secondEnding +
-        suffix;
-
-      continue;
-    }
-
+    // Einfache Form: |: Abschnitt :|
     const section = expanded.slice(open.end, close.start);
-    const suffix = expanded.slice(close.end);
+
+    if (!section) {
+      throw new Error(
+        `${title}: empty repeat section between |: and :|.`
+      );
+    }
+
+    const replacement = `${section}|${section}|`;
 
     expanded =
       expanded.slice(0, open.start) +
-      section + "|" +
-      section + "|" +
-      suffix;
+      replacement +
+      expanded.slice(close.end);
   }
 
-  throw new Error(`${title}: could not fully expand ABC repeats.`);
+  throw new Error(
+    `${title}: could not fully expand ABC repeats after ${maxPasses} passes. ` +
+    "Check for unmatched or malformed repeat barlines."
+  );
 }
 
 function parseNoteToken(token) {

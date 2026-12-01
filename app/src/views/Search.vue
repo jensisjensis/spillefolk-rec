@@ -1,7 +1,7 @@
 <template>
     <div class="search">
         <router-link to="/" class="search-title">
-            Folkwiki - search by recording
+            Spillefolk - search by recording
         </router-link>
 
         <RecorderButton

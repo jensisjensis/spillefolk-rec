@@ -1,8 +1,9 @@
-// Modified by David Fernández, 2026. See git history for details.
-
 import * as Comlink from '@/js/comlink';
 import ffConfig from '@/ffConfig';
 import { get, set } from 'idb-keyval';
+
+const TUNE_INDEX_CACHE_KEY = 'spillefolk:tuneIndex';
+const TUNE_INDEX_METADATA_CACHE_KEY = 'spillefolk:tuneIndexMetadata';
 
 class FolkFriendWASMWrapper {
     constructor() {
@@ -104,11 +105,12 @@ class FolkFriendWASMWrapper {
         console.time('tune-index-setup');
 
         try {
-            const localTuneIndex = await get('tuneIndex');
+            const localTuneIndex =
+                await get(TUNE_INDEX_CACHE_KEY);
 
             if (typeof localTuneIndex === 'undefined') {
                 console.debug(
-                    'No tune index was cached, requesting download'
+                    'No Spillefolk tune index was cached, requesting download'
                 );
 
                 console.time('tune-index-load');
@@ -130,15 +132,21 @@ class FolkFriendWASMWrapper {
                     console.timeEnd('tune-index-load');
                 }
 
-                await set('tuneIndex', downloadedTuneIndex);
-                await set('tuneIndexMetadata', tuneIndexMetadata);
+                await set(
+                    TUNE_INDEX_CACHE_KEY,
+                    downloadedTuneIndex
+                );
+                await set(
+                    TUNE_INDEX_METADATA_CACHE_KEY,
+                    tuneIndexMetadata
+                );
 
                 analyticsData.days_since_update = 0;
                 analyticsData.tune_index_metadata_version =
                     tuneIndexMetadata.v;
                 analyticsData.newly_installed = true;
             } else {
-                console.debug('Found cached tune index');
+                console.debug('Found cached Spillefolk tune index');
 
                 console.time('tune-index-load');
 
@@ -149,7 +157,7 @@ class FolkFriendWASMWrapper {
                 }
 
                 let tuneIndexMetadataLocal =
-                    await get('tuneIndexMetadata');
+                    await get(TUNE_INDEX_METADATA_CACHE_KEY);
 
                 if (typeof tuneIndexMetadataLocal === 'undefined') {
                     tuneIndexMetadataLocal = { v: 0 };
@@ -168,12 +176,14 @@ class FolkFriendWASMWrapper {
                         String(tuneIndexMetadataLocal.v);
 
                     console.debug(
-                        'Tune index remote: ' + remoteVersion +
-                        ', local: ' + localVersion
+                        'Spillefolk tune index remote: ' +
+                        remoteVersion +
+                        ', local: ' +
+                        localVersion
                     );
 
                     if (remoteVersion !== localVersion) {
-                        console.debug('Upgrading tune index');
+                        console.debug('Upgrading Spillefolk tune index');
 
                         const downloadedTuneIndex =
                             await this.fetchTuneIndexData(
@@ -181,9 +191,12 @@ class FolkFriendWASMWrapper {
                             );
 
                         await this.loadTuneIndex(downloadedTuneIndex);
-                        await set('tuneIndex', downloadedTuneIndex);
                         await set(
-                            'tuneIndexMetadata',
+                            TUNE_INDEX_CACHE_KEY,
+                            downloadedTuneIndex
+                        );
+                        await set(
+                            TUNE_INDEX_METADATA_CACHE_KEY,
                             tuneIndexMetadataRemote
                         );
 
@@ -194,8 +207,8 @@ class FolkFriendWASMWrapper {
                     }
                 } catch (error) {
                     console.warn(
-                        'Could not check for or load a tune index update; ' +
-                        'using the cached index.',
+                        'Could not check for or load a Spillefolk tune ' +
+                        'index update; using the cached index.',
                         error
                     );
                 }
