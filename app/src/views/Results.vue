@@ -51,6 +51,39 @@
                     />
                 </v-list>
             </section>
+
+            <section
+                v-if="folkwikiResults.length || folkwikiSearchError"
+                class="external-results"
+            >
+                <h2 class="my-2">
+                    Additional matches from Folkwiki
+                </h2>
+
+                <p
+                    v-if="folkwikiSearchError"
+                    class="external-error"
+                >
+                    {{ folkwikiSearchError }}
+                </p>
+
+                <v-list
+                    v-if="folkwikiResults.length"
+                    class="resultsTable"
+                >
+                    <ResultRow
+                        v-for="(result, index) in folkwikiResults"
+                        :key="getResultKey(result, `folkwiki-${index}`)"
+                        :setting="result.setting || {}"
+                        :display-name="result.display_name || result.displayName || ''"
+                        :aliases="result.aliases || []"
+                        :setting-i-d="getSettingID(result)"
+                        :score="result.score"
+                        :result-url="getFolkwikiUrl(result)"
+                        source="folkwiki"
+                    />
+                </v-list>
+            </section>
         </v-container>
 
         <v-container v-else>
@@ -101,6 +134,39 @@
                     />
                 </v-list>
             </section>
+
+            <section
+                v-if="folkwikiResults.length || folkwikiSearchError"
+                class="external-results"
+            >
+                <h2 class="my-2">
+                    Additional matches from Folkwiki
+                </h2>
+
+                <p
+                    v-if="folkwikiSearchError"
+                    class="external-error"
+                >
+                    {{ folkwikiSearchError }}
+                </p>
+
+                <v-list
+                    v-if="folkwikiResults.length"
+                    class="resultsTable"
+                >
+                    <ResultRow
+                        v-for="(result, index) in folkwikiResults"
+                        :key="getResultKey(result, `folkwiki-${index}`)"
+                        :setting="result.setting || {}"
+                        :display-name="result.display_name || result.displayName || ''"
+                        :aliases="result.aliases || []"
+                        :setting-i-d="getSettingID(result)"
+                        :score="result.score"
+                        :result-url="getFolkwikiUrl(result)"
+                        source="folkwiki"
+                    />
+                </v-list>
+            </section>
         </v-container>
 
         <iframe
@@ -108,6 +174,16 @@
             ref="transposerFrame"
             title="Abctransposer contour search"
             src="https://www.abctransposer.de/mic.html"
+            class="hidden-search-frame"
+            tabindex="-1"
+            aria-hidden="true"
+        />
+
+        <iframe
+            v-if="!isEmbedded"
+            ref="folkwikiFrame"
+            title="Folkwiki contour search"
+            src="https://jensisjensis.github.io/folkwiki-rec/"
             class="hidden-search-frame"
             tabindex="-1"
             aria-hidden="true"
@@ -121,6 +197,7 @@ import store from '@/services/store';
 import { tuneUrl } from '@/js/tuneUrl';
 
 const TRANSPOSER_ORIGIN = 'https://www.abctransposer.de';
+const FOLKWIKI_ORIGIN = 'https://jensisjensis.github.io';
 
 export default {
     name: 'SearchesView',
@@ -134,17 +211,22 @@ export default {
             lastResults: store.state.lastResults || [],
             lastContour: store.state.lastContour,
 
-            // If Folkwiki is embedded, send results to its parent instead
-            // of creating another Abctransposer iframe.
+            // Avoid nesting further search iframes if this view is itself
+            // embedded in another application.
             isEmbedded: window.parent !== window,
 
+            // Existing Abctransposer search state.
             externalResults: [],
             externalSearchError: '',
-
             transposerReady: false,
             transposerRequestId: null,
-
             folkwikiResultsReady: false,
+
+            // Separate Folkwiki search state.
+            folkwikiResults: [],
+            folkwikiSearchError: '',
+            folkwikiReady: false,
+            folkwikiRequestId: null,
         };
     },
 
@@ -162,14 +244,18 @@ export default {
     },
 
     created() {
-        // Listen for messages from the Abctransposer iframe when Folkwiki
-        // is opened directly.
-        window.addEventListener('message', this.handleTransposerMessage);
+        window.addEventListener(
+            'message',
+            this.handleTransposerMessage,
+        );
+
+        window.addEventListener(
+            'message',
+            this.handleFolkwikiMessage,
+        );
     },
 
     mounted() {
-        // If Folkwiki is the child iframe, send its current results to
-        // the Abctransposer parent once this Results view is mounted.
         this.sendFolkwikiResultsToParent();
     },
 
@@ -178,14 +264,27 @@ export default {
             'message',
             this.handleTransposerMessage,
         );
+
+        window.removeEventListener(
+            'message',
+            this.handleFolkwikiMessage,
+        );
     },
 
     methods: {
         getSettingID(result) {
+            const setting =
+                result && result.setting
+                    ? result.setting
+                    : {};
+
             const settingID =
                 result.settingID !== undefined && result.settingID !== null
                     ? result.settingID
-                    : result.setting_id;
+                    : result.setting_id !== undefined &&
+                      result.setting_id !== null
+                        ? result.setting_id
+                        : setting.tune_id;
 
             return settingID !== undefined && settingID !== null
                 ? String(settingID)
@@ -233,18 +332,44 @@ export default {
             return `${TRANSPOSER_ORIGIN}/index.php?${params.toString()}`;
         },
 
+        getFolkwikiUrl(result) {
+            if (!result || typeof result !== 'object') {
+                return null;
+            }
+
+            const setting = result.setting || {};
+            const directUrl =
+                result.url ||
+                result.externalUrl ||
+                result.external_url ||
+                setting.url;
+
+            if (typeof directUrl === 'string' && directUrl.trim()) {
+                try {
+                    const parsedUrl = new URL(directUrl);
+
+                    if (
+                        parsedUrl.protocol === 'https:' ||
+                        parsedUrl.protocol === 'http:'
+                    ) {
+                        return parsedUrl.href;
+                    }
+                } catch (error) {
+                    // Ignore invalid or relative URLs and try the ID fallback.
+                }
+            }
+
+            const settingID = this.getSettingID(result);
+
+            return settingID
+                ? tuneUrl(String(settingID))
+                : null;
+        },
+
         getResultsPayload() {
             return (this.lastResults || []).map((result) => {
                 const setting = result.setting || {};
-
-                const settingID =
-                    result.settingID !== undefined &&
-                    result.settingID !== null
-                        ? result.settingID
-                        : result.setting_id !== undefined &&
-                          result.setting_id !== null
-                            ? result.setting_id
-                            : setting.tune_id;
+                const settingID = this.getSettingID(result);
 
                 return {
                     setting,
@@ -258,10 +383,8 @@ export default {
                     score: typeof result.score === 'number'
                         ? result.score
                         : null,
-                    settingID: settingID != null
-                        ? String(settingID)
-                        : null,
-                    url: settingID != null
+                    settingID,
+                    url: settingID
                         ? tuneUrl(String(settingID))
                         : '',
                 };
@@ -271,14 +394,12 @@ export default {
         handleTransposerMessage(event) {
             const frame = this.$refs.transposerFrame;
 
-            // Accept messages only from the expected Abctransposer iframe.
             if (event.origin !== TRANSPOSER_ORIGIN) return;
             if (!frame || event.source !== frame.contentWindow) return;
 
             const message = event.data;
             if (!message || typeof message !== 'object') return;
 
-            // Abctransposer's Results view is ready to receive Folkwiki results.
             if (
                 message.type ===
                 'abctransposer:ready-for-folkwiki-results'
@@ -288,7 +409,6 @@ export default {
                 return;
             }
 
-            // Existing Folkwiki-to-Abctransposer contour-search handshake.
             if (message.type === 'folkwiki:ready') {
                 this.transposerReady = true;
                 this.sendContourToIframe();
@@ -312,96 +432,35 @@ export default {
             }
         },
 
-        sendFolkwikiResultsToIframe() {
-            const frame = this.$refs.transposerFrame;
+        handleFolkwikiMessage(event) {
+            const frame = this.$refs.folkwikiFrame;
 
-            if (!frame || !frame.contentWindow) return;
+            // Both apps use the GitHub Pages origin, so also verify that the
+            // message came from this exact Folkwiki iframe.
+            if (event.origin !== FOLKWIKI_ORIGIN) return;
+            if (!frame || event.source !== frame.contentWindow) return;
 
-            frame.contentWindow.postMessage(
-                {
-                    type: 'folkwiki:additional-results',
-                    results: this.getResultsPayload(),
-                },
-                TRANSPOSER_ORIGIN,
-            );
-        },
+            const message = event.data;
+            if (!message || typeof message !== 'object') return;
 
-        sendFolkwikiResultsToParent() {
-            if (!this.isEmbedded || window.parent === window) return;
-
-            window.parent.postMessage(
-                {
-                    type: 'folkwiki:additional-results',
-                    results: this.getResultsPayload(),
-                },
-                TRANSPOSER_ORIGIN,
-            );
-        },
-
-        sendContourToIframe() {
-            if (!this.transposerReady) return;
-            if (this.transposerRequestId) return;
             if (
-                typeof this.lastContour !== 'string' ||
-                !this.lastContour.trim()
+                message.type ===
+                'folkwiki:ready-for-abctransposer-search'
             ) {
+                this.folkwikiReady = true;
+                this.sendContourToFolkwiki();
                 return;
             }
 
-            const frame = this.$refs.transposerFrame;
-            if (!frame || !frame.contentWindow) return;
+            if (message.requestId !== this.folkwikiRequestId) return;
 
-            this.transposerRequestId =
-                `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            if (
+                message.type === 'abctransposer:results' &&
+                Array.isArray(message.results)
+            ) {
+                this.folkwikiResults = message.results;
+                this.folkwikiSearchError = '';
+                return;
+            }
 
-            frame.contentWindow.postMessage(
-                {
-                    type: 'folkwiki:search',
-                    requestId: this.transposerRequestId,
-                    contour: this.lastContour.trim(),
-                },
-                TRANSPOSER_ORIGIN,
-            );
-        },
-    },
-};
-</script>
-
-<style scoped>
-.resultsTableWrapper {
-    display: block;
-    max-width: min(90vh, 90vw);
-}
-
-.resultsTable > a:nth-child(odd) {
-    background: #efefef;
-}
-
-.contour-debug {
-    margin: 1rem 0;
-    padding: 0.75rem;
-    background: #f4f4f4;
-    overflow-wrap: anywhere;
-}
-
-.contour-debug pre {
-    white-space: pre-wrap;
-    margin-bottom: 0;
-}
-
-.external-results {
-    margin-top: 2rem;
-}
-
-.external-error {
-    color: #b00020;
-}
-
-.hidden-search-frame {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    left: -10000px;
-    border: 0;
-}
-</style>
+            if (
