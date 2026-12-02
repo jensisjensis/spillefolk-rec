@@ -13,10 +13,11 @@
                     v-for="(result, index) in lastResults"
                     :key="getResultKey(result, `local-${index}`)"
                     :setting="result.setting || {}"
-                    :display-name="result.display_name || result.displayName"
-                    :aliases="result.aliases || []"
+                    :display-name="result.display_name || result.displayName || ''"
+                    :aliases="Array.isArray(result.aliases) ? result.aliases : []"
                     :setting-i-d="getSettingID(result)"
                     :score="result.score"
+                    source="spillefolk"
                 />
             </v-list>
 
@@ -43,11 +44,12 @@
                         v-for="(result, index) in externalResults"
                         :key="getResultKey(result, `external-${index}`)"
                         :setting="result.setting || {}"
-                        :display-name="result.display_name || result.displayName"
-                        :aliases="result.aliases || []"
+                        :display-name="result.display_name || result.displayName || ''"
+                        :aliases="Array.isArray(result.aliases) ? result.aliases : []"
                         :setting-i-d="getSettingID(result)"
                         :score="result.score"
                         :result-url="getAbctransposerUrl(result)"
+                        source="abctransposer"
                     />
                 </v-list>
             </section>
@@ -80,6 +82,7 @@
                         :setting-i-d="getSettingID(result)"
                         :score="result.score"
                         :result-url="getFolkwikiUrl(result)"
+                        source="folkwiki"
                     />
                 </v-list>
             </section>
@@ -125,11 +128,12 @@
                         v-for="(result, index) in externalResults"
                         :key="getResultKey(result, `external-${index}`)"
                         :setting="result.setting || {}"
-                        :display-name="result.display_name || result.displayName"
+                        :display-name="result.display_name || result.displayName || ''"
                         :aliases="Array.isArray(result.aliases) ? result.aliases : []"
                         :setting-i-d="getSettingID(result)"
                         :score="result.score"
                         :result-url="getAbctransposerUrl(result)"
+                        source="abctransposer"
                     />
                 </v-list>
             </section>
@@ -162,6 +166,7 @@
                         :setting-i-d="getSettingID(result)"
                         :score="result.score"
                         :result-url="getFolkwikiUrl(result)"
+                        source="folkwiki"
                     />
                 </v-list>
             </section>
@@ -401,6 +406,7 @@ export default {
                     url: settingID
                         ? tuneUrl(String(settingID))
                         : '',
+                    source: 'spillefolk',
                 };
             });
         },
