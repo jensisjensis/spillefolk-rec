@@ -4,6 +4,7 @@ import VueRouter from 'vue-router';
 import Search from '@/views/Search.vue';
 import Results from '@/views/Results.vue';
 import History from '@/views/History.vue';
+import AllSearches from '@/views/AllSearches.vue';
 import Help from '@/views/Help.vue';
 
 Vue.use(VueRouter);
@@ -25,6 +26,15 @@ const routes = [
         name: 'history',
         component: History
     },
+    {
+    path: '/allsearches',
+    name: 'AllSearches',
+    component: AllSearches,
+    meta: {
+        title: 'All Searches',
+        },
+    },
+
     {
         path: '/help',
         name: 'help',
