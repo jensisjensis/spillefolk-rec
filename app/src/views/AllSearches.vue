@@ -15,7 +15,7 @@
         <iframe
             ref="allSearchesFrame"
             title="All Searches data"
-            src="https://jensisjensis.github.io/spillefolk-rec/allsearches-data.html"
+            src="https://jensisjensis.github.io/spillefolk-rec/search-by-recording.html"
             class="hidden-search-frame"
             tabindex="-1"
             aria-hidden="true"
@@ -43,7 +43,7 @@
                 class="search-link"
             >
                 <v-list-item-content>
-                    <v-list-item-title>
+                    <v-list-item-title class="search-link-title">
                         {{ search.name }}
                     </v-list-item-title>
                 </v-list-item-content>
@@ -167,12 +167,22 @@ export default {
     margin-top: 1rem;
 }
 
+.search-link {
+    height: auto;
+    min-height: 48px;
+    text-decoration: none;
+}
+
 .search-link:nth-child(odd) {
     background: #efefef;
 }
 
-.search-link {
-    text-decoration: none;
+.search-link ::v-deep .search-link-title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
 }
 
 .searches-error {

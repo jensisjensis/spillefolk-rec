@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Nordic search by recording</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 1rem;
+            font-family: Arial, sans-serif;
+            color: #123;
+        }
+
+        h1,
+        h2 {
+            color: #d4135b;
+        }
+
+        h1 {
+            margin: 0 0 1rem;
+        }
+
+        h2 {
+            margin: 2rem 0 1rem;
+        }
+
+        .search-list {
+            display: grid;
+            gap: 0.5rem;
+            max-width: 48rem;
+        }
+
+        .search-button {
+            display: block;
+            padding: 0.9rem 1rem;
+            color: #123;
+            background: #fff;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            text-decoration: none;
+        }
+
+        .search-button:nth-child(odd) {
+            background: #efefef;
+        }
+
+        .search-button:hover,
+        .search-button:focus {
+            background: #dcebf2;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Nordic search by recording</h1>
+
+        <p>
+            Here you find links to several interconnected tune searches.<br>
+            Each is a starting point - when searching by recording it will try to detect
+            your tune on the respective page as quickly as possible.<br>
+            After that results from connected searches are displayed underneath - who knows - maybe
+            you can find your tune there.
+        </p>
+
+        <nav class="search-list" aria-label="Nordic tune searches">
+            <a
+                class="search-button"
+                href="https://www.abctransposer.de/mic.html"
+                target="_blank"
+                rel="noopener noreferrer"
+            >Abctransposer - tunes mostly from Scandinavia and northern Germany</a>
+
+            <a
+                class="search-button"
+                href="https://jensisjensis.github.io/spillefolk-rec/"
+                target="_blank"
+                rel="noopener noreferrer"
+            >Spillefolk - tunes mostly from Denmark</a>
+
+            <a
+                class="search-button"
+                href="https://jensisjensis.github.io/folkwiki-rec/"
+                target="_blank"
+                rel="noopener noreferrer"
+            >Folkwiki - tunes mostly from Sweden</a>
+        </nav>
+
+        <h2>Other Searches</h2>
+
+        <p>
+            These searches are the apps the above searches have been developed from.
+            They are not interconnected with them, though.
+        </p>
+
+        <nav class="search-list" aria-label="Other tune searches">
+            <a
+                class="search-button"
+                href="https://esoqueye.asturtrad.eu/"
+                target="_blank"
+                rel="noopener noreferrer"
+            >Eso qué ye - tunes from Asturias in Spain</a>
+
+            <a
+                class="search-button"
+                href="https://folkfriend.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+            >Folkfriend - tunes from Ireland</a>
+        </nav>
+    </main>
+
+    <script>
+        const ALLOWED_ORIGINS = new Set([
+            'https://jensisjensis.github.io',
+            'https://www.abctransposer.de',
+        ]);
+
+        const pageContent = {
+            title: 'Nordic search by recording',
+            introduction: 'Here you find links to several interconnected tune searches.\nEach is a starting point - when searching by recording it will try to detect your tune on the respective page as quickly as possible.\nAfter that results from connected searches are displayed underneath - who knows - maybe you can find your tune there.',
+            sections: [
+                {
+                    id: 'nordic-searches',
+                    heading: 'Nordic search by recording',
+                    description: '',
+                    searches: [
+                        {
+                            id: 'abctransposer',
+                            name: 'Abctransposer - tunes mostly from Scandinavia and northern Germany',
+                            url: 'https://www.abctransposer.de/mic.html',
+                        },
+                        {
+                            id: 'spillefolk',
+                            name: 'Spillefolk - tunes mostly from Denmark',
+                            url: 'https://jensisjensis.github.io/spillefolk-rec/',
+                        },
+                        {
+                            id: 'folkwiki',
+                            name: 'Folkwiki - tunes mostly from Sweden',
+                            url: 'https://jensisjensis.github.io/folkwiki-rec/',
+                        },
+                    ],
+                },
+                {
+                    id: 'other-searches',
+                    heading: 'Other Searches',
+                    description: 'These searches are the apps the above searches have been developed from. They are not interconnected with them, though.',
+                    searches: [
+                        {
+                            id: 'eso-que-ye',
+                            name: 'Eso qué ye - tunes from Asturias in Spain',
+                            url: 'https://esoqueye.asturtrad.eu/',
+                        },
+                        {
+                            id: 'folkfriend',
+                            name: 'Folkfriend - tunes from Ireland',
+                            url: 'https://folkfriend.app/',
+                        },
+                    ],
+                },
+            ],
+        };
+
+        window.addEventListener('message', (event) => {
+            if (!ALLOWED_ORIGINS.has(event.origin)) {
+                return;
+            }
+
+            if (
+                !event.data ||
+                event.data.type !== 'allsearches:request' ||
+                typeof event.data.requestId !== 'string' ||
+                !event.source
+            ) {
+                return;
+            }
+
+            event.source.postMessage(
+                {
+                    type: 'allsearches:response',
+                    requestId: event.data.requestId,
+                    content: pageContent,
+                },
+                event.origin,
+            );
+        });
+    </script>
+</body>
+</html>
