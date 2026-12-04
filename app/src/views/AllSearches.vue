@@ -210,6 +210,10 @@ export default {
     margin-top: 2rem;
 }
 
+.search-section h2 {
+    color: #d4135b;
+}
+
 .searches-list {
     margin-top: 1rem;
 }
