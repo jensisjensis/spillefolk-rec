@@ -1,15 +1,55 @@
 <template>
     <v-container class="viewContainerWrapper">
-        <h1 class="my-2">
-            Nordic search by recording
-        </h1>
+        <template v-if="pageContent">
+            <h1 class="my-2">
+                {{ pageContent.title }}
+            </h1>
 
-        <p>
-            Here you find links to several interconnected tune searches.
-            Each is a starting point - when searching by recording it will try to detect
-            your tune on the respective page as quickly as possible.
-            After that results from connected searches are displayed underneath - who knows - maybe
-            you can find your tune there.
+            <p class="introduction">
+                {{ pageContent.introduction }}
+            </p>
+
+            <section
+                v-for="(section, sectionIndex) in pageContent.sections"
+                :key="section.id || `section-${sectionIndex}`"
+                class="search-section"
+            >
+                <h2 v-if="section.heading" class="my-2">
+                    {{ section.heading }}
+                </h2>
+
+                <p v-if="section.description">
+                    {{ section.description }}
+                </p>
+
+                <v-list
+                    v-if="section.searches.length"
+                    class="searches-list"
+                >
+                    <v-list-item
+                        v-for="(search, searchIndex) in section.searches"
+                        :key="search.id || `${search.name}-${searchIndex}`"
+                        :href="search.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="search-link"
+                    >
+                        <v-list-item-content>
+                            <v-list-item-title class="search-link-title">
+                                {{ search.name }}
+                            </v-list-item-title>
+                        </v-list-item-content>
+                    </v-list-item>
+                </v-list>
+            </section>
+        </template>
+
+        <p v-else-if="searchesError" class="searches-error">
+            {{ searchesError }}
+        </p>
+
+        <p v-else>
+            Loading searches…
         </p>
 
         <iframe
@@ -21,38 +61,6 @@
             aria-hidden="true"
             @load="requestSearches"
         />
-
-        <p v-if="searchesError" class="searches-error">
-            {{ searchesError }}
-        </p>
-
-        <p v-else-if="!searchesLoaded">
-            Loading searches…
-        </p>
-
-        <v-list
-            v-else-if="searches.length"
-            class="searches-list"
-        >
-            <v-list-item
-                v-for="(search, index) in searches"
-                :key="search.id || `${search.name}-${index}`"
-                :href="search.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="search-link"
-            >
-                <v-list-item-content>
-                    <v-list-item-title class="search-link-title">
-                        {{ search.name }}
-                    </v-list-item-title>
-                </v-list-item-content>
-            </v-list-item>
-        </v-list>
-
-        <p v-else-if="searchesLoaded">
-            No searches are available.
-        </p>
     </v-container>
 </template>
 
@@ -64,8 +72,7 @@ export default {
 
     data() {
         return {
-            searches: [],
-            searchesLoaded: false,
+            pageContent: null,
             searchesError: '',
             requestId: null,
         };
@@ -103,7 +110,6 @@ export default {
         handleSearchesMessage(event) {
             const frame = this.$refs.allSearchesFrame;
 
-            // Check both the origin and the exact iframe window.
             if (event.origin !== SEARCHES_DATA_ORIGIN) {
                 return;
             }
@@ -118,13 +124,36 @@ export default {
                 !message ||
                 message.type !== 'allsearches:response' ||
                 message.requestId !== this.requestId ||
-                !Array.isArray(message.searches)
+                !this.isValidPageContent(message.content)
             ) {
                 return;
             }
 
-            this.searches = message.searches
-                .filter((search) => {
+            this.pageContent = this.sanitizePageContent(message.content);
+            this.searchesError = '';
+        },
+
+        isValidPageContent(content) {
+            if (
+                !content ||
+                typeof content.title !== 'string' ||
+                typeof content.introduction !== 'string' ||
+                !Array.isArray(content.sections)
+            ) {
+                return false;
+            }
+
+            return content.sections.every((section) => {
+                if (
+                    !section ||
+                    typeof section.heading !== 'string' ||
+                    typeof section.description !== 'string' ||
+                    !Array.isArray(section.searches)
+                ) {
+                    return false;
+                }
+
+                return section.searches.every((search) => {
                     if (
                         !search ||
                         typeof search.name !== 'string' ||
@@ -140,15 +169,25 @@ export default {
                     } catch (error) {
                         return false;
                     }
-                })
-                .map((search) => ({
-                    id: search.id || search.name,
-                    name: search.name,
-                    url: search.url,
-                }));
+                });
+            });
+        },
 
-            this.searchesLoaded = true;
-            this.searchesError = '';
+        sanitizePageContent(content) {
+            return {
+                title: content.title,
+                introduction: content.introduction,
+                sections: content.sections.map((section) => ({
+                    id: section.id || section.heading,
+                    heading: section.heading,
+                    description: section.description,
+                    searches: section.searches.map((search) => ({
+                        id: search.id || search.name,
+                        name: search.name,
+                        url: search.url,
+                    })),
+                })),
+            };
         },
     },
 };
@@ -161,6 +200,14 @@ export default {
     height: 1px;
     left: -10000px;
     border: 0;
+}
+
+.introduction {
+    white-space: pre-line;
+}
+
+.search-section {
+    margin-top: 2rem;
 }
 
 .searches-list {

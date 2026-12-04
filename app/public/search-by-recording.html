@@ -25,6 +25,14 @@
             margin: 2rem 0 1rem;
         }
 
+        .introduction {
+            white-space: pre-line;
+        }
+
+        .search-section {
+            margin-top: 2rem;
+        }
+
         .search-list {
             display: grid;
             gap: 0.5rem;
@@ -39,6 +47,8 @@
             border: 1px solid #ccc;
             border-radius: 4px;
             text-decoration: none;
+            overflow-wrap: anywhere;
+            line-height: 1.4;
         }
 
         .search-button:nth-child(odd) {
@@ -52,63 +62,7 @@
     </style>
 </head>
 <body>
-    <main>
-        <h1>Nordic search by recording</h1>
-
-        <p>
-            Here you find links to several interconnected tune searches.<br>
-            Each is a starting point - when searching by recording it will try to detect
-            your tune on the respective page as quickly as possible.<br>
-            After that results from connected searches are displayed underneath - who knows - maybe
-            you can find your tune there.
-        </p>
-
-        <nav class="search-list" aria-label="Nordic tune searches">
-            <a
-                class="search-button"
-                href="https://www.abctransposer.de/mic.html"
-                target="_blank"
-                rel="noopener noreferrer"
-            >Abctransposer - tunes mostly from Scandinavia and northern Germany</a>
-
-            <a
-                class="search-button"
-                href="https://jensisjensis.github.io/spillefolk-rec/"
-                target="_blank"
-                rel="noopener noreferrer"
-            >Spillefolk - tunes mostly from Denmark</a>
-
-            <a
-                class="search-button"
-                href="https://jensisjensis.github.io/folkwiki-rec/"
-                target="_blank"
-                rel="noopener noreferrer"
-            >Folkwiki - tunes mostly from Sweden</a>
-        </nav>
-
-        <h2>Other Searches</h2>
-
-        <p>
-            These searches are the apps the above searches have been developed from.
-            They are not interconnected with them, though.
-        </p>
-
-        <nav class="search-list" aria-label="Other tune searches">
-            <a
-                class="search-button"
-                href="https://esoqueye.asturtrad.eu/"
-                target="_blank"
-                rel="noopener noreferrer"
-            >Eso qué ye - tunes from Asturias in Spain</a>
-
-            <a
-                class="search-button"
-                href="https://folkfriend.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-            >Folkfriend - tunes from Ireland</a>
-        </nav>
-    </main>
+    <main id="page-content"></main>
 
     <script>
         const ALLOWED_ORIGINS = new Set([
@@ -122,7 +76,7 @@
             sections: [
                 {
                     id: 'nordic-searches',
-                    heading: 'Nordic search by recording',
+                    heading: '',
                     description: '',
                     searches: [
                         {
@@ -161,6 +115,55 @@
                 },
             ],
         };
+
+        function renderPage() {
+            const main = document.getElementById('page-content');
+
+            const title = document.createElement('h1');
+            title.textContent = pageContent.title;
+            main.appendChild(title);
+
+            const introduction = document.createElement('p');
+            introduction.className = 'introduction';
+            introduction.textContent = pageContent.introduction;
+            main.appendChild(introduction);
+
+            pageContent.sections.forEach((section) => {
+                const sectionElement = document.createElement('section');
+                sectionElement.className = 'search-section';
+
+                if (section.heading) {
+                    const heading = document.createElement('h2');
+                    heading.textContent = section.heading;
+                    sectionElement.appendChild(heading);
+                }
+
+                if (section.description) {
+                    const description = document.createElement('p');
+                    description.textContent = section.description;
+                    sectionElement.appendChild(description);
+                }
+
+                const nav = document.createElement('nav');
+                nav.className = 'search-list';
+                nav.setAttribute('aria-label', section.heading || 'Nordic tune searches');
+
+                section.searches.forEach((search) => {
+                    const link = document.createElement('a');
+                    link.className = 'search-button';
+                    link.href = search.url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.textContent = search.name;
+                    nav.appendChild(link);
+                });
+
+                sectionElement.appendChild(nav);
+                main.appendChild(sectionElement);
+            });
+        }
+
+        renderPage();
 
         window.addEventListener('message', (event) => {
             if (!ALLOWED_ORIGINS.has(event.origin)) {
