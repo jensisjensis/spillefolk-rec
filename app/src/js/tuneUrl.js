@@ -3,6 +3,6 @@ export function tuneUrl(settingId) {
         return null;
     }
 
-    return 'https://lag-tanz-sh.de/akkerboom/content/Noten/' +
+    return 'https://www.spillefolk.dk/nodesamling/visnode.php?key=' +
         encodeURIComponent(String(settingId));
 }

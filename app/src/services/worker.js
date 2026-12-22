@@ -2,8 +2,8 @@ import * as Comlink from '@/js/comlink';
 import ffConfig from '@/ffConfig';
 import { get, set } from 'idb-keyval';
 
-const TUNE_INDEX_CACHE_KEY = 'akkerboom:tuneIndex';
-const TUNE_INDEX_METADATA_CACHE_KEY = 'akkerboom:tuneIndexMetadata';
+const TUNE_INDEX_CACHE_KEY = 'spillefolk:tuneIndex';
+const TUNE_INDEX_METADATA_CACHE_KEY = 'spillefolk:tuneIndexMetadata';
 
 class FolkFriendWASMWrapper {
     constructor() {
@@ -110,7 +110,7 @@ class FolkFriendWASMWrapper {
 
             if (typeof localTuneIndex === 'undefined') {
                 console.debug(
-                    'No Akkerboom tune index was cached, requesting download'
+                    'No Spillefolk tune index was cached, requesting download'
                 );
 
                 console.time('tune-index-load');
@@ -146,7 +146,7 @@ class FolkFriendWASMWrapper {
                     tuneIndexMetadata.v;
                 analyticsData.newly_installed = true;
             } else {
-                console.debug('Found cached Akkerboom tune index');
+                console.debug('Found cached Spillefolk tune index');
 
                 console.time('tune-index-load');
 
@@ -176,14 +176,14 @@ class FolkFriendWASMWrapper {
                         String(tuneIndexMetadataLocal.v);
 
                     console.debug(
-                        'Akkerboom tune index remote: ' +
+                        'Spillefolk tune index remote: ' +
                         remoteVersion +
                         ', local: ' +
                         localVersion
                     );
 
                     if (remoteVersion !== localVersion) {
-                        console.debug('Upgrading Akkerboom tune index');
+                        console.debug('Upgrading Spillefolk tune index');
 
                         const downloadedTuneIndex =
                             await this.fetchTuneIndexData(
@@ -207,7 +207,7 @@ class FolkFriendWASMWrapper {
                     }
                 } catch (error) {
                     console.warn(
-                        'Could not check for or load an Akkerboom tune ' +
+                        'Could not check for or load a Spillefolk tune ' +
                         'index update; using the cached index.',
                         error
                     );
