@@ -88,6 +88,40 @@
                     />
                 </v-list>
             </section>
+
+            <section
+                v-if="akkerboomResults.length || akkerboomSearchError"
+                class="external-results"
+            >
+                <h2 class="my-2">
+                    Additional matches from
+                    <span class="external-source-name">Akkerboom</span>
+                </h2>
+
+                <p
+                    v-if="akkerboomSearchError"
+                    class="external-error"
+                >
+                    {{ akkerboomSearchError }}
+                </p>
+
+                <v-list
+                    v-if="akkerboomResults.length"
+                    class="resultsTable"
+                >
+                    <ResultRow
+                        v-for="(result, index) in displayedAkkerboomResults"
+                        :key="getResultKey(result, `akkerboom-${index}`)"
+                        :setting="result.setting || {}"
+                        :display-name="result.display_name || result.displayName || ''"
+                        :aliases="Array.isArray(result.aliases) ? result.aliases : []"
+                        :setting-i-d="getSettingID(result)"
+                        :score="result.score"
+                        :result-url="getAkkerboomUrl(result)"
+                        source="akkerboom"
+                    />
+                </v-list>
+            </section>
         </v-container>
 
         <v-container v-else>
@@ -174,6 +208,40 @@
                     />
                 </v-list>
             </section>
+
+            <section
+                v-if="akkerboomResults.length || akkerboomSearchError"
+                class="external-results"
+            >
+                <h2 class="my-2">
+                    Additional matches from
+                    <span class="external-source-name">Akkerboom</span>
+                </h2>
+
+                <p
+                    v-if="akkerboomSearchError"
+                    class="external-error"
+                >
+                    {{ akkerboomSearchError }}
+                </p>
+
+                <v-list
+                    v-if="akkerboomResults.length"
+                    class="resultsTable"
+                >
+                    <ResultRow
+                        v-for="(result, index) in displayedAkkerboomResults"
+                        :key="getResultKey(result, `akkerboom-${index}`)"
+                        :setting="result.setting || {}"
+                        :display-name="result.display_name || result.displayName || ''"
+                        :aliases="Array.isArray(result.aliases) ? result.aliases : []"
+                        :setting-i-d="getSettingID(result)"
+                        :score="result.score"
+                        :result-url="getAkkerboomUrl(result)"
+                        source="akkerboom"
+                    />
+                </v-list>
+            </section>
         </v-container>
 
         <iframe
@@ -195,6 +263,16 @@
             tabindex="-1"
             aria-hidden="true"
         />
+
+        <iframe
+            v-if="!isEmbedded"
+            ref="akkerboomFrame"
+            title="Akkerboom contour search"
+            src="https://jensisjensis.github.io/akkerboom-rec/"
+            class="hidden-search-frame"
+            tabindex="-1"
+            aria-hidden="true"
+        />
     </div>
 </template>
 
@@ -204,7 +282,8 @@ import store from '@/services/store';
 import { tuneUrl } from '@/js/tuneUrl';
 
 const TRANSPOSER_ORIGIN = 'https://www.abctransposer.de';
-const FOLKWIKI_ORIGIN = 'https://jensisjensis.github.io';
+const GITHUB_PAGES_ORIGIN = 'https://jensisjensis.github.io';
+const FOLKWIKI_ORIGIN = GITHUB_PAGES_ORIGIN;
 
 export default {
     name: 'SearchesView',
@@ -220,8 +299,7 @@ export default {
                 : [],
             lastContour: store.state.lastContour,
 
-            // Do not create nested search if this view is itself
-            // embedded in another application.
+            // Do not create nested search if this view is itself embedded.
             isEmbedded: window.parent !== window,
 
             // Abctransposer search state.
@@ -236,6 +314,12 @@ export default {
             folkwikiSearchError: '',
             folkwikiReady: false,
             folkwikiRequestId: null,
+
+            // Akkerboom search state.
+            akkerboomResults: [],
+            akkerboomSearchError: '',
+            akkerboomReady: false,
+            akkerboomRequestId: null,
         };
     },
 
@@ -250,6 +334,10 @@ export default {
 
         displayedFolkwikiResults() {
             return this.folkwikiResults.slice(0, 3);
+        },
+
+        displayedAkkerboomResults() {
+            return this.akkerboomResults.slice(0, 3);
         },
     },
 
@@ -276,6 +364,11 @@ export default {
             'message',
             this.handleFolkwikiMessage,
         );
+
+        window.addEventListener(
+            'message',
+            this.handleAkkerboomMessage,
+        );
     },
 
     mounted() {
@@ -292,23 +385,34 @@ export default {
             'message',
             this.handleFolkwikiMessage,
         );
+
+        window.removeEventListener(
+            'message',
+            this.handleAkkerboomMessage,
+        );
     },
 
     methods: {
         getSettingID(result) {
-            const setting =
-                result && result.setting
-                    ? result.setting
-                    : {};
+            if (!result || typeof result !== 'object') {
+                return null;
+            }
+
+            const setting = result.setting || {};
 
             const settingID =
-                result && result.settingID !== undefined &&
-                result.settingID !== null
+                result.settingID !== undefined && result.settingID !== null
                     ? result.settingID
-                    : result && result.setting_id !== undefined &&
+                    : result.setting_id !== undefined &&
                       result.setting_id !== null
                         ? result.setting_id
-                        : setting.tune_id;
+                        : setting.settingID !== undefined &&
+                          setting.settingID !== null
+                            ? setting.settingID
+                            : setting.setting_id !== undefined &&
+                              setting.setting_id !== null
+                                ? setting.setting_id
+                                : setting.tune_id;
 
             return settingID !== undefined && settingID !== null
                 ? String(settingID)
@@ -383,7 +487,6 @@ export default {
                 }
             }
 
-            // This fallback assumes setting_id/settingID is a Folkwiki page ID.
             const folkwikiPageID =
                 result.settingID !== undefined &&
                 result.settingID !== null
@@ -397,6 +500,68 @@ export default {
                     String(folkwikiPageID).trim(),
                 )}`
                 : null;
+        },
+
+        getAkkerboomUrl(result) {
+            if (!result || typeof result !== 'object') {
+                return null;
+            }
+
+            const setting = result.setting || {};
+            const directUrl =
+                result.url ||
+                result.resultUrl ||
+                result.result_url ||
+                result.externalUrl ||
+                result.external_url ||
+                result.pageUrl ||
+                result.page_url ||
+                setting.url ||
+                setting.externalUrl ||
+                setting.external_url ||
+                setting.pageUrl ||
+                setting.page_url;
+
+            if (typeof directUrl === 'string' && directUrl.trim()) {
+                try {
+                    const parsedUrl = new URL(directUrl.trim());
+
+                    if (
+                        parsedUrl.protocol === 'https:' ||
+                        parsedUrl.protocol === 'http:'
+                    ) {
+                        return parsedUrl.href;
+                    }
+                } catch (error) {
+                    // Ignore invalid or relative URLs and try the ID fallback.
+                }
+            }
+
+            const settingID =
+                result.settingID !== undefined &&
+                result.settingID !== null
+                    ? result.settingID
+                    : result.setting_id !== undefined &&
+                      result.setting_id !== null
+                        ? result.setting_id
+                        : setting.settingID !== undefined &&
+                          setting.settingID !== null
+                            ? setting.settingID
+                            : setting.setting_id !== undefined &&
+                              setting.setting_id !== null
+                                ? setting.setting_id
+                                : setting.tune_id;
+
+            if (
+                settingID === undefined ||
+                settingID === null ||
+                String(settingID).trim() === ''
+            ) {
+                return null;
+            }
+
+            // Fallback for Akkerboom results that provide a tune ID but no URL.
+            return tuneUrl(String(settingID));
         },
 
         getResultsPayload() {
@@ -432,14 +597,12 @@ export default {
         handleTransposerMessage(event) {
             const frame = this.$refs.transposerFrame;
 
-            // Accept messages only from the expected Abctransposer iframe.
             if (event.origin !== TRANSPOSER_ORIGIN) return;
             if (!frame || event.source !== frame.contentWindow) return;
 
             const message = event.data;
             if (!message || typeof message !== 'object') return;
 
-            // Abctransposer's Results view is ready to receive Folkwiki results.
             if (
                 message.type ===
                 'abctransposer:ready-for-folkwiki-results'
@@ -449,7 +612,6 @@ export default {
                 return;
             }
 
-            // Existing Folkwiki-to-Abctransposer contour-search handshake.
             if (message.type === 'folkwiki:ready') {
                 this.transposerReady = true;
                 this.sendContourToTransposer();
@@ -476,8 +638,6 @@ export default {
         handleFolkwikiMessage(event) {
             const frame = this.$refs.folkwikiFrame;
 
-            // Origin alone is insufficient when multiple apps share the
-            // GitHub Pages origin; verify the exact iframe window as well.
             if (event.origin !== FOLKWIKI_ORIGIN) return;
             if (!frame || event.source !== frame.contentWindow) return;
 
@@ -510,6 +670,42 @@ export default {
             }
         },
 
+        handleAkkerboomMessage(event) {
+            const frame = this.$refs.akkerboomFrame;
+
+            // The apps share an origin, so also verify the exact iframe.
+            if (event.origin !== GITHUB_PAGES_ORIGIN) return;
+            if (!frame || event.source !== frame.contentWindow) return;
+
+            const message = event.data;
+            if (!message || typeof message !== 'object') return;
+
+            if (
+                message.type ===
+                'folkwiki:ready-for-abctransposer-search'
+            ) {
+                this.akkerboomReady = true;
+                this.sendContourToAkkerboom();
+                return;
+            }
+
+            if (message.requestId !== this.akkerboomRequestId) return;
+
+            if (
+                message.type === 'abctransposer:results' &&
+                Array.isArray(message.results)
+            ) {
+                this.akkerboomResults = message.results;
+                this.akkerboomSearchError = '';
+                return;
+            }
+
+            if (message.type === 'abctransposer:error') {
+                this.akkerboomSearchError =
+                    message.error || 'Akkerboom search failed';
+            }
+        },
+
         sendFolkwikiResultsToIframe() {
             const frame = this.$refs.transposerFrame;
 
@@ -539,6 +735,7 @@ export default {
         sendContourToTransposer() {
             if (!this.transposerReady) return;
             if (this.transposerRequestId) return;
+
             if (
                 typeof this.lastContour !== 'string' ||
                 !this.lastContour.trim()
@@ -565,6 +762,7 @@ export default {
         sendContourToFolkwiki() {
             if (!this.folkwikiReady) return;
             if (this.folkwikiRequestId) return;
+
             if (
                 typeof this.lastContour !== 'string' ||
                 !this.lastContour.trim()
@@ -585,6 +783,33 @@ export default {
                     contour: this.lastContour.trim(),
                 },
                 FOLKWIKI_ORIGIN,
+            );
+        },
+
+        sendContourToAkkerboom() {
+            if (!this.akkerboomReady) return;
+            if (this.akkerboomRequestId) return;
+
+            if (
+                typeof this.lastContour !== 'string' ||
+                !this.lastContour.trim()
+            ) {
+                return;
+            }
+
+            const frame = this.$refs.akkerboomFrame;
+            if (!frame || !frame.contentWindow) return;
+
+            this.akkerboomRequestId =
+                `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+            frame.contentWindow.postMessage(
+                {
+                    type: 'abctransposer:search',
+                    requestId: this.akkerboomRequestId,
+                    contour: this.lastContour.trim(),
+                },
+                GITHUB_PAGES_ORIGIN,
             );
         },
     },

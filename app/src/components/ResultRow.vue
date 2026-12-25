@@ -116,13 +116,20 @@ export default {
         },
 
         resultHref() {
-            // Eine übergebene externe URL hat Vorrang.
+            // Eine ausdrücklich übergebene URL hat Vorrang.
             if (this.resultUrl) {
                 return this.resultUrl;
             }
 
-            // Bei Folkwiki nicht auf eine lokale Spillefolk-URL zurückfallen.
-            if (this.source.toLowerCase().includes('folkwiki')) {
+            const normalizedSource =
+                String(this.source || '').toLowerCase();
+
+            // Externe Quellen dürfen nicht auf eine lokale Spillefolk-URL
+            // zurückfallen, wenn ihre eigene URL nicht aufgelöst werden kann.
+            if (
+                normalizedSource.includes('folkwiki') ||
+                normalizedSource.includes('akkerboom')
+            ) {
                 return null;
             }
 

@@ -42,6 +42,23 @@
                     </v-list-item>
                 </v-list>
             </section>
+
+            <section class="search-section">
+                <v-list class="searches-list">
+                    <v-list-item
+                        href="https://jensisjensis.github.io/akkerboom-rec/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="search-link"
+                    >
+                        <v-list-item-content>
+                            <v-list-item-title class="search-link-title">
+                                Akkerboom Spelmanslag
+                            </v-list-item-title>
+                        </v-list-item-content>
+                    </v-list-item>
+                </v-list>
+            </section>
         </template>
 
         <p v-else-if="searchesError" class="searches-error">
