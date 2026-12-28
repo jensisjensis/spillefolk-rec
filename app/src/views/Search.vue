@@ -137,17 +137,23 @@ export default {
             eventBus.$on('indexLoaded', this.onIndexLoaded);
         }
 
-        // Den einbettenden Parent informieren, dass Spillefolk
-        // Kontur-Suchanfragen entgegennehmen kann.
+        // Das Ready-Signal nur an den tatsächlichen, erlaubten Parent senden.
         if (window.parent !== window) {
-            ALLOWED_PARENT_ORIGINS.forEach((origin) => {
+            const parentOrigin = this.getAllowedParentOrigin();
+
+            if (parentOrigin) {
                 window.parent.postMessage(
                     {
                         type: 'folkwiki:ready-for-abctransposer-search',
                     },
-                    origin,
+                    parentOrigin,
                 );
-            });
+            } else {
+                console.warn(
+                    '[Spillefolk] Parent origin is missing or not allowed; ' +
+                    'ready message was not sent.',
+                );
+            }
         }
     },
 
@@ -162,6 +168,101 @@ export default {
     },
 
     methods: {
+        getAllowedParentOrigin() {
+            if (!document.referrer) {
+                return '';
+            }
+
+            try {
+                const parentOrigin = new URL(document.referrer).origin;
+
+                return ALLOWED_PARENT_ORIGINS.includes(parentOrigin)
+                    ? parentOrigin
+                    : '';
+            } catch (error) {
+                console.warn(
+                    '[Spillefolk] Could not determine parent origin:',
+                    error,
+                );
+
+                return '';
+            }
+        },
+
+        normalizeResults(results, context) {
+            if (Array.isArray(results)) {
+                return results;
+            }
+
+            console.error(
+                `[Spillefolk] Backend lieferte kein Ergebnis-Array (${context}):`,
+                results,
+            );
+
+            return [];
+        },
+
+        normalizeNameText(value) {
+            return String(value || '')
+                .toLowerCase()
+                .replace(/ß/g, 'ss')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[’‘ʼ']/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        },
+
+        nameResultMatchesQuery(result, query) {
+            const normalizedQuery = this.normalizeNameText(query);
+
+            if (!normalizedQuery) {
+                return false;
+            }
+
+            if (typeof result === 'string') {
+                return this.normalizeNameText(result)
+                    .includes(normalizedQuery);
+            }
+
+            if (!result || typeof result !== 'object') {
+                return false;
+            }
+
+            const names = [
+                result.title,
+                result.name,
+                result.display_name,
+                result.displayName,
+            ];
+
+            const aliases = result.aliases || result.alias;
+
+            if (Array.isArray(aliases)) {
+                names.push(...aliases);
+            } else if (typeof aliases === 'string') {
+                names.push(aliases);
+            }
+
+            return names.some((name) => {
+                const value = typeof name === 'string'
+                    ? name
+                    : name && typeof name === 'object'
+                        ? name.title || name.name || name.display_name
+                        : '';
+
+                return this.normalizeNameText(value)
+                    .includes(normalizedQuery);
+            });
+        },
+
+        filterNameResults(results, query, context) {
+            return this.normalizeResults(results, context)
+                .filter((result) =>
+                    this.nameResultMatchesQuery(result, query),
+                );
+        },
+
         onIndexLoaded() {
             this.indexLoaded = true;
             eventBus.$off('indexLoaded', this.onIndexLoaded);
@@ -173,7 +274,11 @@ export default {
             this.pendingAbctransposerMessages = [];
 
             pendingMessages.forEach((request) => {
-                this.runAbctransposerContourQuery(request);
+                if (request.type === 'akkerboom:name-search') {
+                    this.runAkkerboomNameQuery(request);
+                } else {
+                    this.runAbctransposerContourQuery(request);
+                }
             });
 
             // Die bestehende URL-basierte Suche beibehalten.
@@ -201,7 +306,13 @@ export default {
                 return;
             }
 
-            if (message.type !== 'abctransposer:search') {
+            const isContourSearch =
+                message.type === 'abctransposer:search';
+
+            const isNameSearch =
+                message.type === 'akkerboom:name-search';
+
+            if (!isContourSearch && !isNameSearch) {
                 return;
             }
 
@@ -210,34 +321,38 @@ export default {
                 !message.requestId
             ) {
                 console.warn(
-                    '[Parent iframe] search request has no requestId',
+                    '[Spillefolk search iframe] Search request has no requestId',
                     message,
                 );
                 return;
             }
 
-            if (
-                typeof message.contour !== 'string' ||
-                !message.contour.trim()
-            ) {
+            const query = isNameSearch
+                ? message.query
+                : message.contour;
+
+            if (typeof query !== 'string' || !query.trim()) {
                 console.warn(
-                    '[Parent iframe] search request has no contour',
+                    '[Spillefolk search iframe] Search request has no query',
                     message,
                 );
                 return;
             }
 
             const request = {
+                type: message.type,
                 requestId: message.requestId,
-                contour: message.contour.trim(),
                 origin: event.origin,
+                ...(isNameSearch
+                    ? { query: query.trim() }
+                    : { contour: query.trim() }),
             };
 
             console.log(
-                '[Parent iframe] contour search request received:',
+                '[Spillefolk iframe] search request received:',
                 {
+                    type: request.type,
                     requestId: request.requestId,
-                    contourLength: request.contour.length,
                     indexLoaded: this.indexLoaded,
                 },
             );
@@ -246,14 +361,74 @@ export default {
                 this.pendingAbctransposerMessages.push(request);
 
                 console.log(
-                    '[Parent iframe] request queued until index is loaded',
+                    '[Spillefolk iframe] request queued until index is loaded:',
                     request.requestId,
                 );
 
                 return;
             }
 
-            this.runAbctransposerContourQuery(request);
+            if (isNameSearch) {
+                this.runAkkerboomNameQuery(request);
+            } else {
+                this.runAbctransposerContourQuery(request);
+            }
+        },
+
+        async runAkkerboomNameQuery(request) {
+            try {
+                const rawResults = await ffBackend.runNameQuery(
+                    request.query,
+                );
+
+                const results = this.filterNameResults(
+                    rawResults,
+                    request.query,
+                    'eingebettete Namenssuche',
+                );
+
+                console.log(
+                    '[Spillefolk iframe] name search completed:',
+                    {
+                        requestId: request.requestId,
+                        rawResultCount: Array.isArray(rawResults)
+                            ? rawResults.length
+                            : 0,
+                        resultCount: results.length,
+                    },
+                );
+
+                window.parent.postMessage(
+                    {
+                        type: 'spillefolk:name-results',
+                        requestId: request.requestId,
+                        results,
+                    },
+                    request.origin,
+                );
+            } catch (error) {
+                const errorMessage =
+                    error && error.message
+                        ? error.message
+                        : 'Spillefolk name search failed';
+
+                console.error(
+                    '[Spillefolk iframe] name search failed:',
+                    {
+                        requestId: request.requestId,
+                        error: errorMessage,
+                    },
+                );
+
+                window.parent.postMessage(
+                    {
+                        type: 'spillefolk:name-error',
+                        requestId: request.requestId,
+                        error: errorMessage,
+                    },
+                    request.origin,
+                );
+            }
         },
 
         async runAbctransposerContourQuery(request) {
@@ -263,7 +438,7 @@ export default {
                 );
 
                 console.log(
-                    '[Parent iframe] contour search completed:',
+                    '[Spillefolk iframe] contour search completed:',
                     {
                         requestId: request.requestId,
                         resultCount: Array.isArray(results)
@@ -287,7 +462,7 @@ export default {
                         : 'Spillefolk contour search failed';
 
                 console.error(
-                    '[Parent iframe] contour search failed:',
+                    '[Spillefolk iframe] contour search failed:',
                     {
                         requestId: request.requestId,
                         error: errorMessage,
@@ -344,22 +519,41 @@ export default {
                 console.error(error);
                 this.snackbar = true;
                 this.snackbarText =
-                    error.message || 'The contour search failed';
+                    error && error.message
+                        ? error.message
+                        : 'The contour search failed';
             }
         },
 
-        nameQuery() {
-            if (this.textQuery.length < 2) {
+        async nameQuery() {
+            const query = String(this.textQuery || '').trim();
+
+            if (query.length < 2) {
                 this.snackbar = true;
                 this.snackbarText = 'The search query is too short';
                 return;
             }
 
-            ffBackend.runNameQuery(this.textQuery).then((results) => {
+            try {
+                const rawResults = await ffBackend.runNameQuery(query);
+
+                const results = this.filterNameResults(
+                    rawResults,
+                    query,
+                    'Namenssuche',
+                );
+
                 store.state.lastResults = results;
                 this.$router.push({ name: 'results' });
                 eventBus.$emit('childViewActivated');
-            });
+            } catch (error) {
+                console.error(error);
+                this.snackbar = true;
+                this.snackbarText =
+                    error && error.message
+                        ? error.message
+                        : 'The name search failed';
+            }
         },
 
         placeholderMethod() {
@@ -478,8 +672,9 @@ export default {
                 console.error(error);
                 this.snackbar = true;
                 this.snackbarText =
-                    error.message ||
-                    'The audio file could not be processed.';
+                    error && error.message
+                        ? error.message
+                        : 'The audio file could not be processed.';
             } finally {
                 if (audioUrl) {
                     URL.revokeObjectURL(audioUrl);
