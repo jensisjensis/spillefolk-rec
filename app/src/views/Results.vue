@@ -137,7 +137,11 @@
                 <pre>{{ lastContour }}</pre>
             </div>
 
-            <p>
+            <p v-if="lastSearchType === 'name' && lastNameQuery">
+                No local name matches found for "{{ lastNameQuery }}".
+            </p>
+
+            <p v-else>
                 Record audio to search the melody database.
             </p>
 
@@ -247,7 +251,7 @@
         <iframe
             v-if="!isEmbedded"
             ref="transposerFrame"
-            title="Abctransposer contour search"
+            title="Abctransposer contour and name search"
             src="https://www.abctransposer.de/mic.html"
             class="hidden-search-frame"
             tabindex="-1"
@@ -257,7 +261,7 @@
         <iframe
             v-if="!isEmbedded"
             ref="folkwikiFrame"
-            title="Folkwiki contour search"
+            title="Folkwiki contour and name search"
             src="https://jensisjensis.github.io/folkwiki-rec/"
             class="hidden-search-frame"
             tabindex="-1"
@@ -267,7 +271,7 @@
         <iframe
             v-if="!isEmbedded"
             ref="akkerboomFrame"
-            title="Akkerboom contour search"
+            title="Akkerboom contour and name search"
             src="https://jensisjensis.github.io/akkerboom-rec/"
             class="hidden-search-frame"
             tabindex="-1"
@@ -298,6 +302,10 @@ export default {
                 ? store.state.lastResults
                 : [],
             lastContour: store.state.lastContour,
+            lastSearchType: store.state.lastSearchType || '',
+            lastNameQuery: typeof store.state.lastNameQuery === 'string'
+                ? store.state.lastNameQuery
+                : '',
 
             // Do not create nested search if this view is itself embedded.
             isEmbedded: window.parent !== window,
@@ -307,6 +315,7 @@ export default {
             externalSearchError: '',
             transposerReady: false,
             transposerRequestId: null,
+            transposerNameRequestId: null,
             folkwikiResultsReady: false,
 
             // Folkwiki search state.
@@ -314,12 +323,14 @@ export default {
             folkwikiSearchError: '',
             folkwikiReady: false,
             folkwikiRequestId: null,
+            folkwikiNameRequestId: null,
 
             // Akkerboom search state.
             akkerboomResults: [],
             akkerboomSearchError: '',
             akkerboomReady: false,
             akkerboomRequestId: null,
+            akkerboomNameRequestId: null,
         };
     },
 
@@ -329,15 +340,21 @@ export default {
         },
 
         displayedExternalResults() {
-            return this.externalResults.slice(0, 3);
+            return this.lastSearchType === 'name'
+                ? this.externalResults
+                : this.externalResults.slice(0, 3);
         },
 
         displayedFolkwikiResults() {
-            return this.folkwikiResults.slice(0, 3);
+            return this.lastSearchType === 'name'
+                ? this.folkwikiResults
+                : this.folkwikiResults.slice(0, 3);
         },
 
         displayedAkkerboomResults() {
-            return this.akkerboomResults.slice(0, 3);
+            return this.lastSearchType === 'name'
+                ? this.akkerboomResults
+                : this.akkerboomResults.slice(0, 3);
         },
     },
 
@@ -373,6 +390,7 @@ export default {
 
     mounted() {
         this.sendFolkwikiResultsToParent();
+        this.startExternalSearches();
     },
 
     beforeDestroy() {
@@ -393,6 +411,38 @@ export default {
     },
 
     methods: {
+        startExternalSearches() {
+            if (this.isEmbedded) {
+                return;
+            }
+
+            if (
+                this.lastSearchType === 'name' &&
+                this.lastNameQuery.trim()
+            ) {
+                this.externalResults = [];
+                this.externalSearchError = '';
+                this.folkwikiResults = [];
+                this.folkwikiSearchError = '';
+                this.akkerboomResults = [];
+                this.akkerboomSearchError = '';
+
+                this.sendNameSearchToTransposer();
+                this.sendNameSearchToFolkwiki();
+                this.sendNameSearchToAkkerboom();
+                return;
+            }
+
+            if (
+                typeof this.lastContour === 'string' &&
+                this.lastContour.trim()
+            ) {
+                this.sendContourToTransposer();
+                this.sendContourToFolkwiki();
+                this.sendContourToAkkerboom();
+            }
+        },
+
         getSettingID(result) {
             if (!result || typeof result !== 'object') {
                 return null;
@@ -522,46 +572,24 @@ export default {
                 setting.pageUrl ||
                 setting.page_url;
 
-            if (typeof directUrl === 'string' && directUrl.trim()) {
-                try {
-                    const parsedUrl = new URL(directUrl.trim());
-
-                    if (
-                        parsedUrl.protocol === 'https:' ||
-                        parsedUrl.protocol === 'http:'
-                    ) {
-                        return parsedUrl.href;
-                    }
-                } catch (error) {
-                    // Ignore invalid or relative URLs and try the ID fallback.
-                }
-            }
-
-            const settingID =
-                result.settingID !== undefined &&
-                result.settingID !== null
-                    ? result.settingID
-                    : result.setting_id !== undefined &&
-                      result.setting_id !== null
-                        ? result.setting_id
-                        : setting.settingID !== undefined &&
-                          setting.settingID !== null
-                            ? setting.settingID
-                            : setting.setting_id !== undefined &&
-                              setting.setting_id !== null
-                                ? setting.setting_id
-                                : setting.tune_id;
-
-            if (
-                settingID === undefined ||
-                settingID === null ||
-                String(settingID).trim() === ''
-            ) {
+            if (typeof directUrl !== 'string' || !directUrl.trim()) {
                 return null;
             }
 
-            // Fallback for Akkerboom results that provide a tune ID but no URL.
-            return tuneUrl(String(settingID));
+            try {
+                const parsedUrl = new URL(directUrl.trim());
+
+                if (
+                    parsedUrl.protocol === 'https:' ||
+                    parsedUrl.protocol === 'http:'
+                ) {
+                    return parsedUrl.href;
+                }
+            } catch (error) {
+                // Ungültige oder relative URL nicht als Ergebnislink verwenden.
+            }
+
+            return null;
         },
 
         getResultsPayload() {
@@ -612,10 +640,35 @@ export default {
                 return;
             }
 
-            if (message.type === 'folkwiki:ready') {
+            if (
+                message.type === 'folkwiki:ready' ||
+                message.type === 'abctransposer:ready-for-search'
+            ) {
                 this.transposerReady = true;
                 this.sendContourToTransposer();
+                this.sendNameSearchToTransposer();
                 return;
+            }
+
+            if (
+                this.transposerNameRequestId &&
+                message.requestId === this.transposerNameRequestId
+            ) {
+                if (
+                    message.type === 'abctransposer:name-results' &&
+                    Array.isArray(message.results)
+                ) {
+                    this.externalResults = message.results;
+                    this.externalSearchError = '';
+                    return;
+                }
+
+                if (message.type === 'abctransposer:name-error') {
+                    this.externalSearchError =
+                        message.error ||
+                        'Abctransposer name search failed';
+                    return;
+                }
             }
 
             if (message.requestId !== this.transposerRequestId) return;
@@ -650,7 +703,28 @@ export default {
             ) {
                 this.folkwikiReady = true;
                 this.sendContourToFolkwiki();
+                this.sendNameSearchToFolkwiki();
                 return;
+            }
+
+            if (
+                this.folkwikiNameRequestId &&
+                message.requestId === this.folkwikiNameRequestId
+            ) {
+                if (
+                    message.type === 'folkwiki:name-results' &&
+                    Array.isArray(message.results)
+                ) {
+                    this.folkwikiResults = message.results;
+                    this.folkwikiSearchError = '';
+                    return;
+                }
+
+                if (message.type === 'folkwiki:name-error') {
+                    this.folkwikiSearchError =
+                        message.error || 'Folkwiki name search failed';
+                    return;
+                }
             }
 
             if (message.requestId !== this.folkwikiRequestId) return;
@@ -673,7 +747,8 @@ export default {
         handleAkkerboomMessage(event) {
             const frame = this.$refs.akkerboomFrame;
 
-            // The apps share an origin, so also verify the exact iframe.
+            // Die Apps teilen sich eine Origin; daher zusätzlich
+            // das konkrete iframe prüfen.
             if (event.origin !== GITHUB_PAGES_ORIGIN) return;
             if (!frame || event.source !== frame.contentWindow) return;
 
@@ -682,11 +757,33 @@ export default {
 
             if (
                 message.type ===
-                'folkwiki:ready-for-abctransposer-search'
+                    'folkwiki:ready-for-abctransposer-search' ||
+                message.type === 'akkerboom:ready-for-search'
             ) {
                 this.akkerboomReady = true;
                 this.sendContourToAkkerboom();
+                this.sendNameSearchToAkkerboom();
                 return;
+            }
+
+            if (
+                this.akkerboomNameRequestId &&
+                message.requestId === this.akkerboomNameRequestId
+            ) {
+                if (
+                    message.type === 'akkerboom:name-results' &&
+                    Array.isArray(message.results)
+                ) {
+                    this.akkerboomResults = message.results;
+                    this.akkerboomSearchError = '';
+                    return;
+                }
+
+                if (message.type === 'akkerboom:name-error') {
+                    this.akkerboomSearchError =
+                        message.error || 'Akkerboom name search failed';
+                    return;
+                }
             }
 
             if (message.requestId !== this.akkerboomRequestId) return;
@@ -735,6 +832,7 @@ export default {
         sendContourToTransposer() {
             if (!this.transposerReady) return;
             if (this.transposerRequestId) return;
+            if (this.lastSearchType === 'name') return;
 
             if (
                 typeof this.lastContour !== 'string' ||
@@ -762,6 +860,7 @@ export default {
         sendContourToFolkwiki() {
             if (!this.folkwikiReady) return;
             if (this.folkwikiRequestId) return;
+            if (this.lastSearchType === 'name') return;
 
             if (
                 typeof this.lastContour !== 'string' ||
@@ -789,6 +888,7 @@ export default {
         sendContourToAkkerboom() {
             if (!this.akkerboomReady) return;
             if (this.akkerboomRequestId) return;
+            if (this.lastSearchType === 'name') return;
 
             if (
                 typeof this.lastContour !== 'string' ||
@@ -808,6 +908,78 @@ export default {
                     type: 'abctransposer:search',
                     requestId: this.akkerboomRequestId,
                     contour: this.lastContour.trim(),
+                },
+                GITHUB_PAGES_ORIGIN,
+            );
+        },
+
+        sendNameSearchToTransposer() {
+            if (!this.transposerReady) return;
+            if (this.transposerNameRequestId) return;
+            if (this.lastSearchType !== 'name') return;
+
+            const query = this.lastNameQuery.trim();
+            if (!query) return;
+
+            const frame = this.$refs.transposerFrame;
+            if (!frame || !frame.contentWindow) return;
+
+            this.transposerNameRequestId =
+                `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+            frame.contentWindow.postMessage(
+                {
+                    type: 'akkerboom:name-search',
+                    requestId: this.transposerNameRequestId,
+                    query,
+                },
+                TRANSPOSER_ORIGIN,
+            );
+        },
+
+        sendNameSearchToFolkwiki() {
+            if (!this.folkwikiReady) return;
+            if (this.folkwikiNameRequestId) return;
+            if (this.lastSearchType !== 'name') return;
+
+            const query = this.lastNameQuery.trim();
+            if (!query) return;
+
+            const frame = this.$refs.folkwikiFrame;
+            if (!frame || !frame.contentWindow) return;
+
+            this.folkwikiNameRequestId =
+                `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+            frame.contentWindow.postMessage(
+                {
+                    type: 'akkerboom:name-search',
+                    requestId: this.folkwikiNameRequestId,
+                    query,
+                },
+                FOLKWIKI_ORIGIN,
+            );
+        },
+
+        sendNameSearchToAkkerboom() {
+            if (!this.akkerboomReady) return;
+            if (this.akkerboomNameRequestId) return;
+            if (this.lastSearchType !== 'name') return;
+
+            const query = this.lastNameQuery.trim();
+            if (!query) return;
+
+            const frame = this.$refs.akkerboomFrame;
+            if (!frame || !frame.contentWindow) return;
+
+            this.akkerboomNameRequestId =
+                `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+            frame.contentWindow.postMessage(
+                {
+                    type: 'akkerboom:name-search',
+                    requestId: this.akkerboomNameRequestId,
+                    query,
                 },
                 GITHUB_PAGES_ORIGIN,
             );
