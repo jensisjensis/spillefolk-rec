@@ -95,7 +95,7 @@
             >
                 <h2 class="my-2">
                     Additional matches from
-                    <span class="external-source-name">Akkerboom</span>
+                    <span class="external-source-name">Akkerboom Spelmanslag</span>
                 </h2>
 
                 <p
