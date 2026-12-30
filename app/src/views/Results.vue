@@ -81,7 +81,7 @@
                         :setting="result.setting || {}"
                         :display-name="result.display_name || result.displayName || ''"
                         :aliases="Array.isArray(result.aliases) ? result.aliases : []"
-                        :setting-i-d="getSettingID(result)"
+                        :setting-i-d="getFolkwikiSettingID(result)"
                         :score="result.score"
                         :result-url="getFolkwikiUrl(result)"
                         source="folkwiki"
@@ -205,7 +205,7 @@
                         :setting="result.setting || {}"
                         :display-name="result.display_name || result.displayName || ''"
                         :aliases="Array.isArray(result.aliases) ? result.aliases : []"
-                        :setting-i-d="getSettingID(result)"
+                        :setting-i-d="getFolkwikiSettingID(result)"
                         :score="result.score"
                         :result-url="getFolkwikiUrl(result)"
                         source="folkwiki"
@@ -469,6 +469,37 @@ export default {
                 : null;
         },
 
+        getFolkwikiSettingID(result) {
+            if (!result || typeof result !== 'object') {
+                return null;
+            }
+
+            const setting = result.setting || {};
+            const candidates = [
+                setting.setting_id,
+                setting.settingID,
+                result.setting_id,
+                result.settingID,
+            ];
+
+            for (const candidate of candidates) {
+                if (
+                    typeof candidate !== 'string' &&
+                    typeof candidate !== 'number'
+                ) {
+                    continue;
+                }
+
+                const settingID = String(candidate).trim();
+
+                if (/^\d+$/.test(settingID)) {
+                    return settingID;
+                }
+            }
+
+            return null;
+        },
+
         getResultKey(result, fallback) {
             const settingID = this.getSettingID(result);
             const tuneID =
@@ -515,41 +546,54 @@ export default {
                 return null;
             }
 
+            // Prefer the numeric Folkwiki page ID over any slug URL.
+            const settingID = this.getFolkwikiSettingID(result);
+
+            if (settingID) {
+                return `https://www.folkwiki.se/Musik/${encodeURIComponent(
+                    settingID,
+                )}`;
+            }
+
+            // Accept only an existing Folkwiki URL whose final path segment
+            // is already numeric. Do not return a slug URL.
             const setting = result.setting || {};
-            const directUrl =
-                result.url ||
-                result.externalUrl ||
-                result.external_url ||
-                setting.url;
+            const candidates = [
+                result.url,
+                result.externalUrl,
+                result.external_url,
+                setting.url,
+            ];
 
-            if (typeof directUrl === 'string' && directUrl.trim()) {
+            for (const candidate of candidates) {
+                if (
+                    typeof candidate !== 'string' ||
+                    !candidate.trim()
+                ) {
+                    continue;
+                }
+
                 try {
-                    const parsedUrl = new URL(directUrl);
-
-                    if (
+                    const parsedUrl = new URL(candidate.trim());
+                    const isFolkwiki =
+                        parsedUrl.hostname === 'www.folkwiki.se' ||
+                        parsedUrl.hostname === 'folkwiki.se';
+                    const isHttp =
                         parsedUrl.protocol === 'https:' ||
-                        parsedUrl.protocol === 'http:'
-                    ) {
-                        return parsedUrl.href;
+                        parsedUrl.protocol === 'http:';
+                    const match = parsedUrl.pathname.match(
+                        /^\/Musik\/(\d+)\/?$/,
+                    );
+
+                    if (isHttp && isFolkwiki && match) {
+                        return `https://www.folkwiki.se/Musik/${match[1]}`;
                     }
                 } catch (error) {
-                    // Ignore an invalid direct URL and try the ID fallback.
+                    // Ignore invalid URLs.
                 }
             }
 
-            const folkwikiPageID =
-                result.settingID !== undefined &&
-                result.settingID !== null
-                    ? result.settingID
-                    : result.setting_id;
-
-            return folkwikiPageID !== undefined &&
-                folkwikiPageID !== null &&
-                String(folkwikiPageID).trim()
-                ? `https://www.folkwiki.se/Musik/${encodeURIComponent(
-                    String(folkwikiPageID).trim(),
-                )}`
-                : null;
+            return null;
         },
 
         getAkkerboomUrl(result) {
